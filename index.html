@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stellar Map Explorer</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; color: #fff; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 15px; left: 15px; pointer-events: none; text-shadow: 2px 2px 2px #000; }
+        .coords { font-family: monospace; color: #0f0; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div style="font-size: 18px;">探査スコア: <span id="score">0</span></div>
+        <div class="coords">座標 X:<span id="pos-x">0</span> Y:<span id="pos-y">0</span></div>
+        <div id="msg" style="color: #0af;">広大な宇宙へようこそ</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const WORLD_SIZE = 1000; // マップの広さ
+
+let score = 0;
+let ship = { x: 500, y: 500, angle: -Math.PI/2, vx: 0, vy: 0, thrust: 0.2 };
+let star = { x: Math.random() * WORLD_SIZE, y: Math.random() * WORLD_SIZE };
+let touches = {};
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+window.addEventListener('touchstart', (e) => { for (let t of e.changedTouches) touches[t.identifier] = { x: t.clientX, y: t.clientY }; });
+window.addEventListener('touchend', (e) => { for (let t of e.changedTouches) delete touches[t.identifier]; });
+
+function update() {
+    let isLeft = false, isRight = false;
+    for (let id in touches) {
+        if (touches[id].x < canvas.width / 2) isLeft = true;
+        else isRight = true;
+    }
+
+    if (isLeft) ship.angle += 0.07;
+    if (isRight) {
+        ship.vx += Math.cos(ship.angle) * ship.thrust;
+        ship.vy += Math.sin(ship.angle) * ship.thrust;
+    }
+
+    // 移動と慣性
+    ship.x += ship.vx; ship.y += ship.vy;
+    ship.vx *= 0.97; ship.vy *= 0.97;
+
+    // マップ境界の処理 (0〜1000に制限)
+    if (ship.x < 0) { ship.x = 0; ship.vx *= -0.5; }
+    if (ship.x > WORLD_SIZE) { ship.x = WORLD_SIZE; ship.vx *= -0.5; }
+    if (ship.y < 0) { ship.y = 0; ship.vy *= -0.5; }
+    if (ship.y > WORLD_SIZE) { ship.y = WORLD_SIZE; ship.vy *= -0.5; }
+
+    // 星との判定
+    const dist = Math.sqrt((ship.x-star.x)**2 + (ship.y-star.y)**2);
+    if (dist < 30) {
+        score++;
+        document.getElementById('score').innerText = score;
+        star = { x: 50 + Math.random() * (WORLD_SIZE-100), y: 50 + Math.random() * (WORLD_SIZE-100) };
+    }
+
+    // UI更新
+    document.getElementById('pos-x').innerText = Math.floor(ship.x);
+    document.getElementById('pos-y').innerText = Math.floor(ship.y);
+}
+
+function draw() {
+    ctx.fillStyle = '#000510';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // カメラのオフセット計算（自機が中心にくるように）
+    const camX = canvas.width / 2 - ship.x;
+    const camY = canvas.height / 2 - ship.y;
+
+    ctx.save();
+    ctx.translate(camX, camY);
+
+    // マップの境界線を描画
+    ctx.strokeStyle = '#224466';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+    // グリッド線（100おき）
+    ctx.strokeStyle = '#112233';
+    ctx.lineWidth = 1;
+    for(let i=0; i<=WORLD_SIZE; i+=100) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, WORLD_SIZE); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(WORLD_SIZE, i); ctx.stroke();
+    }
+
+    // ターゲットの星
+    ctx.fillStyle = '#ffcc00';
+    ctx.shadowBlur = 15; ctx.shadowColor = '#ffaa00';
+    ctx.beginPath(); ctx.arc(star.x, star.y, 10, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // 自機
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+    ctx.strokeStyle = '#00ffcc';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -12); ctx.lineTo(-12, 12); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    // ミニマップ (右上に表示)
+    const miniSize = 100;
+    const miniX = canvas.width - miniSize - 20;
+    const miniY = 20;
+    ctx.fillStyle = 'rgba(0, 20, 40, 0.8)';
+    ctx.fillRect(miniX, miniY, miniSize, miniSize);
+    ctx.strokeStyle = '#555';
+    ctx.strokeRect(miniX, miniY, miniSize, miniSize);
+    
+    // ミニマップ上の点
+    ctx.fillStyle = '#ffcc00'; // 星
+    ctx.fillRect(miniX + (star.x/WORLD_SIZE)*miniSize, miniY + (star.y/WORLD_SIZE)*miniSize, 3, 3);
+    ctx.fillStyle = '#00ffcc'; // 自分
+    ctx.fillRect(miniX + (ship.x/WORLD_SIZE)*miniSize, miniY + (ship.y/WORLD_SIZE)*miniSize, 4, 4);
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
